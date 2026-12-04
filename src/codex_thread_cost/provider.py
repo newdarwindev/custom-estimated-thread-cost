@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 
 from .langfuse import Client, observations_for_turn, total_cost
 from .receipts import descendant_threads, expected_observations, find_rollout, inspect
+from .thread_status import saved_permissions, saved_thread_status, token_count
 
 LABELS = {
     "awaiting": "⏳",
@@ -53,7 +54,7 @@ def weekly_limit(account):
     return None
 
 
-def selected_fields(state):
+def selected_fields(state, home, selections):
     thread = state.get("thread", {})
     model = thread.get("model", {})
     name = model.get("display_name") or model.get("id")
@@ -64,18 +65,28 @@ def selected_fields(state):
         cwd = str(Path("~") / Path(cwd).relative_to(Path.home()))
     policy = thread.get("approval", {}).get("policy")
     permissions = thread.get("permissions", {}).get("display_name")
-    tokens = thread.get("usage", {}).get("total", {})
-    used = tokens.get("total_input_tokens", 0) + tokens.get("output_tokens", 0)
+    thread_name = (thread.get("name") or "").strip()
+    used = token_count(thread.get("usage", {}))
+    if (
+        ("thread-name" in selections and not thread_name)
+        or ("permissions" in selections and not permissions)
+        or ("used-tokens" in selections and used is None)
+    ):
+        stored = saved_thread_status(home, thread.get("id"))
+        thread_name = thread_name or (stored.get("name") or "").strip()
+        permissions = permissions or saved_permissions(stored.get("sandbox_policy"))
+        if used is None:
+            used = stored.get("tokens_used")
     return {
         "model-with-reasoning": " ".join(filter(None, (name, reasoning, tier))),
         "current-dir": cwd,
-        "thread-name": thread.get("name"),
+        "thread-name": thread_name,
         "model": name,
         "reasoning": reasoning,
         "permissions": f"🔒 {permissions}" if permissions else None,
         "approval-mode": f"🛂 {policy}" if policy else None,
         "weekly-limit": weekly_limit(state.get("account", {})),
-        "used-tokens": f"🪙 {used:,}" if used else None,
+        "used-tokens": f"🪙 {used:,}" if isinstance(used, int) and used > 0 else None,
     }
 
 
@@ -91,7 +102,7 @@ class Provider:
         selections = state.get("config", {}).get("statusline_items", [])
         fields = {
             item: colored(value, FIELD_COLORS[item])
-            for item, value in selected_fields(state).items()
+            for item, value in selected_fields(state, self.home, selections).items()
             if value
         }
         fields["estimated-thread-cost"] = self.render_cost(state)

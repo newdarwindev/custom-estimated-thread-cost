@@ -15,15 +15,17 @@ An installable Codex MCP statusline provider that reads your logged thread from 
 
 Uses the existing Langfuse collector's Stop-hook sequence. It reads observations and local receipts; it never uploads, retries, or backfills tracing data. No Codex fork is required.
 
-The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. It skips unavailable values and wraps the footer in narrow terminals. When both model entries are selected, the model-with-reasoning entry supplies the model name. Fields use Codex status colors. The calendar shows the percentage of weekly allowance remaining, and the coin shows tokens used. The estimated thread cost slot shows the Langfuse costs and logging state. If that slot is absent, the provider appends them.
+The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. If the live snapshot omits the thread name, permissions, or token count, the provider checks Codex's saved record for that thread. Fields without a known value stay hidden. The footer wraps in narrow terminals. When both model entries are selected, the model-with-reasoning entry supplies the model name. Fields use Codex status colors. The calendar shows the percentage of weekly allowance remaining, and the coin shows tokens used. The estimated thread cost slot shows the Langfuse costs and logging state. If that slot is absent, the provider appends them.
+
+[Release downloads and test coverage on GitHub Pages](https://newdarwindev.github.io/custom-estimated-thread-cost/)
 
 ## Recorded two-turn test
 
 GitHub Actions runs the real Codex TUI in tmux with canned OpenAI Responses and Langfuse observations served on loopback. The test verifies the cyan thread total and yellow last-turn cost after each of two consecutive turns. The release workflow publishes the recording after the test passes.
 
-![Two consecutive Codex turns in tmux with mocked APIs](https://github.com/newdarwindev/custom-estimated-thread-cost/releases/download/v0.3.1/statusline-tmux.gif)
+![Two consecutive Codex turns in tmux with mocked APIs](https://newdarwindev.github.io/custom-estimated-thread-cost/downloads/statusline-tmux.gif)
 
-[Download the asciicast](https://github.com/newdarwindev/custom-estimated-thread-cost/releases/download/v0.3.1/statusline-tmux.cast) · [View recording workflow runs](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml)
+[Download the asciicast](https://newdarwindev.github.io/custom-estimated-thread-cost/downloads/statusline-tmux.cast) · [View recording workflow runs](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml)
 
 ## Requirements
 

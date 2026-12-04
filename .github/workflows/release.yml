@@ -17,15 +17,39 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - run: python -m pip install . build
-      - run: python -m unittest discover -s tests -v
+      - run: python -m pip install . build coverage
+      - run: coverage run --source=codex_thread_cost -m unittest discover -s tests -v
+      - run: coverage report --fail-under=80
       - run: python -m build
       - run: git archive --format=tar.gz --prefix=custom-estimated-thread-cost/ -o dist/custom-estimated-thread-cost-plugin.tar.gz HEAD
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: statusline-tmux
           path: dist
+      - name: Build Pages coverage and download index
+        run: |
+          coverage html -d site/coverage
+          coverage xml -o site/coverage.xml
+          python scripts/build_pages.py "$GITHUB_REF_NAME" dist site
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

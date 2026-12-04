@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -66,6 +67,67 @@ class Receipts(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_sparse_snapshot_uses_saved_thread_fields_in_theme_colors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            database = sqlite3.connect(home / "state_5.sqlite")
+            try:
+                database.execute(
+                    "CREATE TABLE threads (id TEXT PRIMARY KEY, name TEXT, "
+                    "sandbox_policy TEXT, tokens_used INTEGER)"
+                )
+                database.execute(
+                    "INSERT INTO threads VALUES (?, ?, ?, ?)",
+                    ("abc", "Resumed thread", '{"type":"disabled"}', 178000),
+                )
+                database.commit()
+            finally:
+                database.close()
+
+            provider = Provider(home=home)
+            provider.entries["abc"] = {
+                "busy": True,
+                "cost": None,
+                "state": "awaiting",
+                "next": 0,
+            }
+            state = {
+                "config": {
+                    "statusline_items": ["thread-name", "permissions", "used-tokens"]
+                },
+                "thread": {"id": "abc", "name": None, "usage": {}},
+            }
+            fields = provider.render(state)["children"][:3]
+            self.assertEqual(
+                [(row["children"][0], row["props"]["color"]) for row in fields],
+                [
+                    ("Resumed thread", "status-thread"),
+                    ("🔒 Full Access", "status-mode"),
+                    ("🪙 178,000", "status-usage"),
+                ],
+            )
+            state["thread"].update(
+                name="Renamed live",
+                permissions={"display_name": "Read Only"},
+                usage={"total": {"total_input_tokens": 121, "output_tokens": 9}},
+            )
+            fields = provider.render(state)["children"][:3]
+            self.assertEqual(
+                [row["children"][0] for row in fields],
+                ["Renamed live", "🔒 Read Only", "🪙 130"],
+            )
+
+    def test_missing_local_data_does_not_add_placeholders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            provider = Provider(home=directory)
+            state = {
+                "config": {
+                    "statusline_items": ["thread-name", "permissions", "used-tokens"]
+                },
+                "thread": {"name": None, "usage": {}},
+            }
+            self.assertEqual(provider.render(state)["children"], ["⏳"])
+
     def test_selected_fields_share_the_footer_with_custom_cost(self):
         selections = [
             "model-with-reasoning",
