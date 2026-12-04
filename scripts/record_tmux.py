@@ -136,6 +136,33 @@ def serve(handler, tls=None):
 def record(root, output, codex):
     workspace = root / "workspace"
     workspace.mkdir()
+
+    def git(*args):
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=workspace,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-qb", "main")
+    fixture = workspace / "fixture.txt"
+    fixture.write_text("keep\nremove\n")
+    git("add", ".")
+    git("commit", "-qm", "Base")
+    git("switch", "-qc", "feature")
+    fixture.write_text("keep\nfirst\nsecond\n")
+    git("add", ".")
+    git("commit", "-qm", "Branch changes")
     codex_home = root / ".codex"
     codex_home.mkdir()
     cert, key = root / "cert.pem", root / "key.pem"
@@ -204,7 +231,7 @@ CODEX_THREAD_COST_CONFIG = {json.dumps(str(root / "langfuse.json"))}
 [tui]
 screen_reader_detection_done = true
 show_tooltips = false
-status_line = ["model-with-reasoning", "current-dir", "model", "permissions", "approval-mode", "used-tokens", "estimated-thread-cost"]
+status_line = ["model-with-reasoning", "current-dir", "branch-changes", "model", "permissions", "approval-mode", "used-tokens", "estimated-thread-cost"]
 status_line_provider = {{ server = "custom-estimated-thread-cost", tool = "statusline" }}
 """
         )
@@ -275,6 +302,9 @@ def drive_tmux(root, workspace, output, codex, observations):
     )
     try:
         wait_for("⏳")
+        diff = wait_for("+2 -1")
+        if "\x1b[38;5;2m+2" not in diff or "\x1b[38;5;1m-1" not in diff:
+            raise AssertionError("Expected green additions and red deletions")
         for index, (prompt, reply, amount) in enumerate(TURNS):
             tmux("send-keys", "-t", "recording", "-l", prompt)
             wait_for(prompt)

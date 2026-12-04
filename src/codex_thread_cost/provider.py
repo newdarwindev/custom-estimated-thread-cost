@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from .branch_changes import BranchChanges
 from .langfuse import Client, observations_for_turn, total_cost
 from .receipts import descendant_threads, expected_observations, find_rollout, inspect
 from .thread_status import saved_permissions, saved_thread_status, token_count
@@ -97,6 +98,7 @@ class Provider:
         self.client_factory = client_factory
         self.entries = {}
         self.lock = threading.Lock()
+        self.branch_changes = BranchChanges()
 
     def render(self, state):
         selections = state.get("config", {}).get("statusline_items", [])
@@ -106,6 +108,19 @@ class Provider:
             if value
         }
         fields["estimated-thread-cost"] = self.render_cost(state)
+        cwd = state.get("thread", {}).get("workspace", {}).get("cwd")
+        if "branch-changes" in selections and cwd:
+            changes = self.branch_changes.read(cwd)
+            if changes is not None:
+                added, deleted = changes
+                fields["branch-changes"] = {
+                    "type": "text",
+                    "children": [
+                        colored(f"+{added}", "green"),
+                        " ",
+                        colored(f"-{deleted}", "red"),
+                    ],
+                }
         selections = list(dict.fromkeys([*selections, "estimated-thread-cost"]))
         if "model-with-reasoning" in selections:
             fields.pop("model", None)

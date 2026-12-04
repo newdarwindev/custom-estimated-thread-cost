@@ -20,6 +20,8 @@ The provider follows the saved `tui.status_line` order for model with reasoning,
 
 [Release downloads and test coverage on GitHub Pages](https://newdarwindev.github.io/custom-estimated-thread-cost/)
 
+Add `branch-changes` to `tui.status_line` to show committed additions and deletions against the default branch merge base. The provider uses local Git refs, shows additions in green and deletions in red, and leaves the field hidden when it cannot identify a comparison base. Staged, unstaged, and untracked changes do not affect the count.
+
 ## Recorded two-turn test
 
 GitHub Actions runs the real Codex TUI in tmux with canned OpenAI Responses and Langfuse observations served on loopback. The test verifies the cyan thread total and yellow last-turn cost after each of two consecutive turns. The release workflow publishes the recording after the test passes.

@@ -1,15 +1,81 @@
 import hashlib
 import json
 import sqlite3
+import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from codex_thread_cost.branch_changes import branch_changes
 from codex_thread_cost.langfuse import total_cost
 from codex_thread_cost.provider import Provider
 from codex_thread_cost.receipts import find_rollout, inspect
 from codex_thread_cost.server import URI, respond
+
+
+class BranchChanges(unittest.TestCase):
+    def test_counts_committed_changes_against_the_remote_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertIsNone(branch_changes(root))
+
+            def git(*args):
+                return subprocess.check_output(
+                    [
+                        "git",
+                        "-c",
+                        "user.name=Fixture",
+                        "-c",
+                        "user.email=fixture@example.com",
+                        "-c",
+                        "commit.gpgsign=false",
+                        *args,
+                    ],
+                    cwd=root,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                ).strip()
+
+            git("init", "-q", "-b", "main")
+            file = root / "fixture.txt"
+            file.write_text("keep\nremove\n")
+            git("add", ".")
+            git("commit", "-qm", "Base")
+            self.assertEqual(branch_changes(root), (0, 0))
+            git("update-ref", "refs/remotes/upstream/stable", git("rev-parse", "HEAD"))
+            git(
+                "symbolic-ref",
+                "refs/remotes/upstream/HEAD",
+                "refs/remotes/upstream/stable",
+            )
+            file.write_text("keep\nfirst\nsecond\n")
+            git("add", ".")
+            git("commit", "-qm", "Branch changes")
+            file.write_text("staged change\n")
+            git("add", ".")
+            (root / "untracked.txt").write_text("untracked\n")
+            self.assertEqual(branch_changes(root), (2, 1))
+
+            provider = Provider(home=root)
+            state = {
+                "config": {"statusline_items": ["branch-changes"]},
+                "thread": {"workspace": {"cwd": str(root)}},
+            }
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                footer = provider.render(state)
+                if footer["type"] == "row":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(
+                footer["children"][0]["children"],
+                [
+                    {"type": "text", "props": {"color": "green"}, "children": ["+2"]},
+                    " ",
+                    {"type": "text", "props": {"color": "red"}, "children": ["-1"]},
+                ],
+            )
 
 
 class Costs(unittest.TestCase):
