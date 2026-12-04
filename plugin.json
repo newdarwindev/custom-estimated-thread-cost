@@ -1,6 +1,6 @@
 {
   "name": "custom-estimated-thread-cost",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Show Langfuse thread cost and emoji logging progress in Codex.",
   "author": {
     "name": "newdarwindev"

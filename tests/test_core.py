@@ -66,6 +66,72 @@ class Receipts(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_selected_fields_share_the_footer_with_custom_cost(self):
+        selections = [
+            "model-with-reasoning",
+            "current-dir",
+            "thread-name",
+            "model",
+            "reasoning",
+            "permissions",
+            "approval-mode",
+            "weekly-limit",
+            "used-tokens",
+            "estimated-thread-cost",
+        ]
+        state = {
+            "config": {"statusline_items": selections},
+            "thread": {
+                "name": "Review release",
+                "model": {"display_name": "GPT", "reasoning_level": "high"},
+                "workspace": {"cwd": str(Path.home() / "project")},
+                "permissions": {"display_name": "Full Access"},
+                "approval": {"policy": "never"},
+                "usage": {"total": {"total_input_tokens": 1200, "output_tokens": 34}},
+            },
+            "account": {
+                "rate_limits": [
+                    {
+                        "limit_id": "codex",
+                        "primary_limit": {"window_minutes": 300, "used_percent": 12},
+                        "secondary_limit": {"window_minutes": 10080, "used_percent": 8},
+                    }
+                ]
+            },
+        }
+        provider = Provider()
+        footer = provider.render(state)
+        self.assertEqual(footer["props"]["wrap"], "wrap")
+        self.assertEqual(
+            [segment["children"][0] for segment in footer["children"]],
+            [
+                "GPT high",
+                str(Path("~") / "project"),
+                "Review release",
+                "GPT",
+                "high",
+                "Full Access",
+                "Approval: never",
+                "Weekly 92% left",
+                "1,234 used",
+                "⏳ Awaiting logging",
+            ],
+        )
+        state["config"]["statusline_items"] = [
+            "estimated-thread-cost",
+            "unknown",
+            "thread-name",
+        ]
+        self.assertEqual(
+            [part["children"][0] for part in provider.render(state)["children"]],
+            ["⏳ Awaiting logging", "Review release"],
+        )
+        state["config"]["statusline_items"] = ["thread-name"]
+        self.assertEqual(
+            [part["children"][0] for part in provider.render(state)["children"]],
+            ["Review release", "⏳ Awaiting logging"],
+        )
+
     def test_discovery_and_read_are_nonblocking(self):
         class Slow:
             def __init__(self, config):

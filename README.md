@@ -11,7 +11,9 @@ An installable Codex MCP statusline provider that reads your logged thread from 
 🔎 Indexing
 ```
 
-Uses the existing Langfuse collector's Stop-hook sequence. It reads observations and local receipts; it never uploads, retries, or backfills tracing data. No Codex fork is required. Selecting this provider replaces the configurable footer with the cost indicator.
+Uses the existing Langfuse collector's Stop-hook sequence. It reads observations and local receipts; it never uploads, retries, or backfills tracing data. No Codex fork is required.
+
+The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. It skips unavailable values and wraps the footer in narrow terminals. The estimated thread cost slot shows the Langfuse cost and logging state. If that slot is absent, the provider appends its cost and logging state.
 
 ## Requirements
 

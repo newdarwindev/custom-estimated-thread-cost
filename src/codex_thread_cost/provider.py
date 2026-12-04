@@ -22,6 +22,42 @@ LABELS = {
 }
 
 
+def weekly_limit(account):
+    for snapshot in account.get("rate_limits", []):
+        if snapshot.get("limit_id") == "codex":
+            primary = snapshot.get("primary_limit") or {}
+            secondary = snapshot.get("secondary_limit") or {}
+            window = primary if primary.get("window_minutes") == 10080 else secondary
+            if (used := window.get("used_percent")) is not None:
+                return f"Weekly {max(0, 100 - used):.0f}% left"
+    return None
+
+
+def selected_fields(state):
+    thread = state.get("thread", {})
+    model = thread.get("model", {})
+    name = model.get("display_name") or model.get("id")
+    reasoning = model.get("reasoning_level")
+    tier = (model.get("service_tier_display_name") or "").lower()
+    cwd = thread.get("workspace", {}).get("cwd")
+    if cwd and Path(cwd).is_relative_to(Path.home()):
+        cwd = str(Path("~") / Path(cwd).relative_to(Path.home()))
+    policy = thread.get("approval", {}).get("policy")
+    tokens = thread.get("usage", {}).get("total", {})
+    used = tokens.get("total_input_tokens", 0) + tokens.get("output_tokens", 0)
+    return {
+        "model-with-reasoning": " ".join(filter(None, (name, reasoning, tier))),
+        "current-dir": cwd,
+        "thread-name": thread.get("name"),
+        "model": name,
+        "reasoning": reasoning,
+        "permissions": thread.get("permissions", {}).get("display_name"),
+        "approval-mode": f"Approval: {policy}" if policy else None,
+        "weekly-limit": weekly_limit(state.get("account", {})),
+        "used-tokens": f"{used:,} used" if used else None,
+    }
+
+
 class Provider:
     def __init__(self, config=None, home=None, client_factory=Client):
         self.home = Path(home or os.environ.get("CODEX_HOME", Path.home() / ".codex"))
@@ -31,6 +67,23 @@ class Provider:
         self.lock = threading.Lock()
 
     def render(self, state):
+        selections = state.get("config", {}).get("statusline_items", [])
+        cost = self.render_cost(state)
+        fields = selected_fields(state)
+        fields["estimated-thread-cost"] = cost
+        selections = list(dict.fromkeys([*selections, "estimated-thread-cost"]))
+        segments = [fields[item] for item in selections if fields.get(item)]
+        if segments == [cost]:
+            return cost
+        return {
+            "type": "row",
+            "props": {"gap": 2, "wrap": "wrap"},
+            "children": [
+                {"type": "text", "children": [segment]} for segment in segments
+            ],
+        }
+
+    def render_cost(self, state):
         thread = state.get("thread", {}).get("id")
         if not thread:
             return LABELS["awaiting"]
