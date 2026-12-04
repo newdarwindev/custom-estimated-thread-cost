@@ -1,0 +1,5 @@
+include plugin.json run.py mcp.json config.example.json
+recursive-include .codex-plugin *.json
+recursive-include .agents *.json
+recursive-include scripts *.py
+recursive-include tests *.py

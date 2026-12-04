@@ -1,0 +1,5 @@
+{
+  "base_url": "https://langfuse.example.com",
+  "public_key": "pk-lf-example",
+  "secret_key": "sk-lf-example"
+}

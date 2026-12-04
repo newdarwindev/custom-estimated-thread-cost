@@ -1,0 +1,1 @@
+"""Langfuse-backed Codex footer."""

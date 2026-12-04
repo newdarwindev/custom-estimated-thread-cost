@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-custom-estimated-thread-cost"
+version = "0.1.0"
+description = "Langfuse-backed Codex MCP statusline with logging progress"
+requires-python = ">=3.11"
+license = "MIT"
+readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/newdarwindev/custom-estimated-thread-cost"
+
+[project.scripts]
+custom-estimated-thread-cost = "codex_thread_cost.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

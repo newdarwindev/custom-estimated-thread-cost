@@ -1,0 +1,158 @@
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from codex_thread_cost.langfuse import Client
+from codex_thread_cost.provider import Provider
+from codex_thread_cost.receipts import descendant_threads
+
+
+class Pagination(unittest.TestCase):
+    def test_empty_page_with_cursor_and_field_selection(self):
+        client = Client(
+            {"base_url": "https://example.com", "public_key": "pk", "secret_key": "sk"}
+        )
+        bodies = [
+            {"data": [], "meta": {"cursor": "next"}},
+            {"data": [{"id": "g"}], "meta": {}},
+        ]
+        with patch(
+            "codex_thread_cost.langfuse.urlopen",
+            side_effect=[io.BytesIO(json.dumps(b).encode()) for b in bodies],
+        ) as request:
+            self.assertEqual(list(client.pages()), [{"id": "g"}])
+            self.assertIn("cursor=next", request.call_args_list[1].args[0].full_url)
+            self.assertNotIn("io%2C", request.call_args_list[0].args[0].full_url)
+
+    def test_repeated_cursor_fails(self):
+        client = Client(
+            {"base_url": "https://example.com", "public_key": "pk", "secret_key": "sk"}
+        )
+        body = json.dumps({"data": [], "meta": {"cursor": "same"}}).encode()
+        with patch(
+            "codex_thread_cost.langfuse.urlopen",
+            side_effect=[io.BytesIO(body), io.BytesIO(body)],
+        ):
+            with self.assertRaises(ValueError):
+                list(client.pages())
+
+    def test_foreign_session_rejected(self):
+        client = Client(
+            {"base_url": "https://example.com", "public_key": "pk", "secret_key": "sk"}
+        )
+        with patch.object(client, "pages", return_value=iter([{"sessionId": "other"}])):
+            with self.assertRaises(ValueError):
+                list(client.observations("mine"))
+
+
+class EndToEnd(unittest.TestCase):
+    def test_stdio_round_trip_and_parse_error(self):
+        messages = [
+            "{",
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize"}),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "resources/read",
+                    "params": {"uri": "ui://custom-estimated-thread-cost/footer"},
+                }
+            ),
+        ]
+        run = subprocess.run(
+            [sys.executable, "-m", "codex_thread_cost.server"],
+            input="\n".join(messages) + "\n",
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        replies = [json.loads(s) for s in run.stdout.splitlines()]
+        self.assertEqual(replies[0]["error"]["code"], -32700)
+        self.assertEqual(replies[1]["id"], 1)
+        self.assertEqual(
+            json.loads(replies[2]["result"]["contents"][0]["text"]),
+            "⏳ Awaiting logging",
+        )
+        self.assertEqual(run.stderr, "")
+
+    def test_parent_child_cost_and_receipt_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            sessions = home / "sessions"
+            sessions.mkdir()
+            root = sessions / "rollout-abc.jsonl"
+            root.write_text(
+                json.dumps({"type": "session_meta", "payload": {"id": "abc"}})
+                + "\n"
+                + json.dumps(
+                    {
+                        "type": "event_msg",
+                        "payload": {"type": "task_complete", "turn_id": "turn"},
+                    }
+                )
+                + "\n"
+            )
+            Path(str(root) + ".langfuse").write_text("turn\n")
+            (sessions / "rollout-def.jsonl").write_text(
+                json.dumps(
+                    {
+                        "type": "session_meta",
+                        "payload": {"id": "def", "parent_thread_id": "abc"},
+                    }
+                )
+                + "\n"
+            )
+            (sessions / "rollout-aaa.jsonl").write_text(
+                json.dumps(
+                    {
+                        "type": "session_meta",
+                        "payload": {"id": "aaa", "parent_thread_id": "def"},
+                    }
+                )
+                + "\n"
+            )
+            self.assertEqual(descendant_threads(home, "abc"), {"abc", "def", "aaa"})
+
+            class Fake:
+                def __init__(self, config):
+                    pass
+
+                def observations(self, session):
+                    return [
+                        {
+                            "id": session,
+                            "type": "GENERATION",
+                            "totalCost": 0.1,
+                            "metadata": {"codex.turn_id": "turn"},
+                        }
+                    ]
+
+            p = Provider(config={}, home=home, client_factory=Fake)
+            p.entries["abc"] = {
+                "cost": None,
+                "state": "awaiting",
+                "busy": True,
+                "next": 0,
+            }
+            p.refresh("abc")
+            self.assertEqual(p.entries["abc"]["state"], "ready")
+            self.assertEqual(p.render({"thread": {"id": "abc"}}), "💰 ~$0.3000")
+
+            class Failed(Fake):
+                def observations(self, session):
+                    raise HTTPError("https://example.com", 503, "", {}, None)
+
+            p.client_factory = Failed
+            p.refresh("abc")
+            self.assertIn("stale", p.render({"thread": {"id": "abc"}}))
+            self.assertEqual(p.entries["abc"]["state"], "unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()

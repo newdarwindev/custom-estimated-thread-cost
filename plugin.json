@@ -1,0 +1,11 @@
+{
+  "name": "custom-estimated-thread-cost",
+  "version": "0.1.0",
+  "description": "Show Langfuse thread cost and emoji logging progress in Codex.",
+  "author": {
+    "name": "newdarwindev"
+  },
+  "repository": "https://github.com/newdarwindev/custom-estimated-thread-cost",
+  "license": "MIT",
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+}
