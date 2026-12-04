@@ -42,7 +42,14 @@ Set `CODEX_THREAD_COST_CONFIG` to use another config location. `CODEX_HOME` sele
 
 ## Install as a Codex plugin
 
-Clone this repository onto the host running Codex:
+Install directly from the public marketplace on the host running Codex:
+
+```sh
+codex plugin marketplace add https://github.com/newdarwindev/custom-estimated-thread-cost --ref main
+codex plugin add custom-estimated-thread-cost@custom-estimated-thread-cost
+```
+
+Or clone for local development:
 
 ```sh
 git clone https://github.com/newdarwindev/custom-estimated-thread-cost.git
