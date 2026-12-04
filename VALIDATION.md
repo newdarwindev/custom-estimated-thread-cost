@@ -1,6 +1,6 @@
 # Release validation
 
-Version 0.1.0 was checked with Python 3.13 and Codex CLI 0.173.0 on macOS.
+Version 0.1.0 was checked with Python 3.13 and Codex CLI 0.174.0 on macOS.
 
 - Fourteen automated tests cover receipt lifecycle, expired attempts, skipped uploads, missing prices, zero costs, indexing, generation deduplication, nested descendant totals, pagination through empty pages, repeated-cursor failure, foreign-session rejection, MCP stdio parsing, and stale values after a backend failure.
 - Runtime coverage is 82%; lint and formatting checks pass. CI enforces at least 80% coverage and builds distributions on Python 3.11/3.13 across Linux, macOS, and Windows.
