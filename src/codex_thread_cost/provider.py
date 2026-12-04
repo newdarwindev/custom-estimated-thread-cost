@@ -7,11 +7,11 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
-from .langfuse import Client, total_cost
+from .langfuse import Client, observations_for_turn, total_cost
 from .receipts import descendant_threads, expected_observations, find_rollout, inspect
 
 LABELS = {
-    "awaiting": "⏳ Awaiting logging",
+    "awaiting": "⏳",
     "logging": "📤 Logging",
     "indexing": "🔎 Indexing",
     "pricing": "🧮 Pricing pending",
@@ -133,9 +133,7 @@ class Provider:
             colored(dollars(last_cost) if last_cost is not None else "—", "yellow"),
         ]
         if status != "ready":
-            amounts.extend(
-                [" · ", colored(f"{LABELS[status]} (stale)", "status-state")]
-            )
+            amounts.extend([" · ", colored(f"{LABELS[status]} 🕰️", "status-state")])
         return {"type": "text", "children": amounts}
 
     def refresh(self, thread):
@@ -175,11 +173,9 @@ class Provider:
                 if observations:
                     cost, missing = total_cost(observations)
                     if last_turn and (last_turn in ack or status == "accepted"):
-                        turn_observations = [
-                            row
-                            for row in observations
-                            if row.get("metadata", {}).get("codex.turn_id") == last_turn
-                        ]
+                        turn_observations = observations_for_turn(
+                            observations, last_turn
+                        )
                         amount, pending = total_cost(turn_observations)
                         if not pending and len(
                             {row["id"] for row in turn_observations}

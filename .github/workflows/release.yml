@@ -5,7 +5,12 @@ on:
 permissions:
   contents: write
 jobs:
+  recording:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tmux-recording.yml
   release:
+    needs: recording
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -16,6 +21,10 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m build
       - run: git archive --format=tar.gz --prefix=custom-estimated-thread-cost/ -o dist/custom-estimated-thread-cost-plugin.tar.gz HEAD
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: statusline-tmux
+          path: dist
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

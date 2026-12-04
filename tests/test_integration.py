@@ -77,7 +77,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(replies[1]["id"], 1)
         self.assertEqual(
             json.loads(replies[2]["result"]["contents"][0]["text"])["children"],
-            ["⏳ Awaiting logging"],
+            ["⏳"],
         )
         self.assertEqual(run.stderr, "")
 
@@ -139,9 +139,15 @@ class EndToEnd(unittest.TestCase):
                             "id": "latest",
                             "type": "GENERATION",
                             "totalCost": 0.04512,
+                            "traceId": "latest-trace",
+                        }
+                        latest_root = {
+                            "id": "latest-root",
+                            "type": "AGENT",
+                            "traceId": "latest-trace",
                             "metadata": {"codex.turn_id": "next"},
                         }
-                        rows.extend([latest, latest])
+                        rows.extend([latest_root, latest, latest])
                     return rows
 
             p = Provider(config={}, home=home, client_factory=Fake)
@@ -199,7 +205,7 @@ class EndToEnd(unittest.TestCase):
 
             p.client_factory = Failed
             p.refresh("abc")
-            self.assertIn("stale", p.render(snapshot)["children"][-1]["children"][0])
+            self.assertIn("🕰️", p.render(snapshot)["children"][-1]["children"][0])
             self.assertEqual(p.entries["abc"]["state"], "unavailable")
 
 

@@ -113,7 +113,7 @@ class Protocol(unittest.TestCase):
                 "🛂 never",
                 "📅 92%",
                 "🪙 1,234",
-                "⏳ Awaiting logging",
+                "⏳",
             ],
         )
         self.assertEqual(
@@ -137,12 +137,12 @@ class Protocol(unittest.TestCase):
         ]
         self.assertEqual(
             [part["children"][0] for part in provider.render(state)["children"]],
-            ["⏳ Awaiting logging", "Review release"],
+            ["⏳", "Review release"],
         )
         state["config"]["statusline_items"] = ["thread-name"]
         self.assertEqual(
             [part["children"][0] for part in provider.render(state)["children"]],
-            ["Review release", "⏳ Awaiting logging"],
+            ["Review release", "⏳"],
         )
 
     def test_discovery_and_read_are_nonblocking(self):
@@ -167,7 +167,7 @@ class Protocol(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 0.1)
         self.assertEqual(
             json.loads(result["contents"][0]["text"])["children"],
-            ["⏳ Awaiting logging"],
+            ["⏳"],
         )
         self.assertNotIn("def", provider.entries)
 

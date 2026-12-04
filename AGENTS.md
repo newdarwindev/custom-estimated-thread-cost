@@ -9,3 +9,4 @@ The provider is read-only: do not upload or replay collector work.
 
 ![CI](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/ci.yml/badge.svg) [CI](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/ci.yml)
 ![Release](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/release.yml/badge.svg) [Release](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/release.yml)
+![Tmux recording](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml/badge.svg) [Tmux recording](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml)

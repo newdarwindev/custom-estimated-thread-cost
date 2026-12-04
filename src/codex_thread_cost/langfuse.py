@@ -5,6 +5,7 @@ import json
 import math
 import ssl
 import time
+from collections import defaultdict
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -63,6 +64,24 @@ class Client:
         yield from roots
         for trace_id in sorted({row["traceId"] for row in roots}):
             yield from filtered("traceId", trace_id)
+
+
+def observations_for_turn(observations, turn_id):
+    turns_by_trace = defaultdict(set)
+    for row in observations:
+        trace = row.get("traceId")
+        turn = row.get("metadata", {}).get("codex.turn_id")
+        if trace and turn:
+            turns_by_trace[trace].add(turn)
+
+    matched = []
+    for row in observations:
+        turn = row.get("metadata", {}).get("codex.turn_id")
+        if turn == turn_id or (
+            not turn and turns_by_trace.get(row.get("traceId")) == {turn_id}
+        ):
+            matched.append(row)
+    return matched
 
 
 def total_cost(observations):

@@ -2,18 +2,28 @@
 
 ![CI](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/ci.yml/badge.svg)
 ![Release](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/release.yml/badge.svg)
+![Tmux recording](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml/badge.svg)
 
 An installable Codex MCP statusline provider that reads your logged thread from Langfuse and displays its estimated USD cost, including subagent work. While collection or pricing is pending, it displays an emoji status.
 
 ```text
-💰 ~$3.0390
-💰 ~$3.0390 · 📤 Logging (stale)
+💰 $3.039 / $0.04
+💰 $3.039 / — · 📤 Logging 🕰️
+⏳
 🔎 Indexing
 ```
 
 Uses the existing Langfuse collector's Stop-hook sequence. It reads observations and local receipts; it never uploads, retries, or backfills tracing data. No Codex fork is required.
 
 The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. It skips unavailable values and wraps the footer in narrow terminals. When both model entries are selected, the model-with-reasoning entry supplies the model name. Fields use Codex status colors. The calendar shows the percentage of weekly allowance remaining, and the coin shows tokens used. The estimated thread cost slot shows the Langfuse costs and logging state. If that slot is absent, the provider appends them.
+
+## Recorded two-turn test
+
+GitHub Actions runs the real Codex TUI in tmux with canned OpenAI Responses and Langfuse observations served on loopback. The test verifies the cyan thread total and yellow last-turn cost after each of two consecutive turns. The release workflow publishes the recording after the test passes.
+
+![Two consecutive Codex turns in tmux with mocked APIs](https://github.com/newdarwindev/custom-estimated-thread-cost/releases/download/v0.3.1/statusline-tmux.gif)
+
+[Download the asciicast](https://github.com/newdarwindev/custom-estimated-thread-cost/releases/download/v0.3.1/statusline-tmux.cast) · [View recording workflow runs](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml)
 
 ## Requirements
 
@@ -86,17 +96,18 @@ Run these commands from the cloned repository. You can also install a wheel down
 
 | Footer | Meaning |
 |---|---|
-| `⏳ Awaiting logging` | No recognized completed-turn upload yet |
+| `⏳` | No recognized completed-turn upload yet |
 | `📤 Logging` | A collector attempt is less than 35 seconds old |
 | `🔎 Indexing` | Upload accepted but expected observations are not all visible |
 | `🧮 Pricing pending` | Generations exist but some costs are unavailable |
 | `💰 $0 / $0` | The thread total and the last completed turn's cost both round to zero |
 | `⚠️ Logging uncertain` | Interrupted, expired, or uncertain collector attempt |
 | `⏭️ Logging skipped` | Collector explicitly skipped work |
-| `🌐 Unavailable` | Read request failed; any prior amount is stale |
+| `🌐 Unavailable` | Read request failed |
+| `🕰️` | The displayed total is stale |
 | `⚙️ Setup required` | Missing/invalid configuration, credentials, or local receipt data |
 
-The cost display shows the thread total in cyan, then the last completed turn's cost in yellow. It rounds USD amounts to three decimal places and trims trailing zeros. A dash means the latest turn's cost is pending or unavailable. Each generation is counted once by observation ID; parent aggregates are excluded. Exact session filters locate thread traces, including attached child spans. Local explicit `parent_thread_id` relationships include independently logged descendants in the total. The last turn includes generations tagged with that exact turn ID.
+The cost display shows the thread total in cyan, then the last completed turn's cost in yellow. It rounds USD amounts to three decimal places and trims trailing zeros. A dash means the latest turn's cost is pending or unavailable. Each generation is counted once by observation ID; parent aggregates are excluded. Exact session filters locate thread traces, including attached child spans. Local explicit `parent_thread_id` relationships include independently logged descendants in the total. Last-turn accounting uses explicit turn IDs on generations and includes untagged generations when their trace belongs to exactly one turn.
 
 The client uses structured v2 filters and validates returned session/trace identities. This avoids the [documented shorthand session filter issue](https://github.com/langfuse/langfuse/issues/15636). Cursor pagination continues through empty pages until the cursor is absent. Requests exclude prompt/output payloads.
 

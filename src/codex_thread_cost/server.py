@@ -22,7 +22,7 @@ def respond(method, params, provider):
         return {
             "protocolVersion": "2025-06-18",
             "capabilities": {"tools": {}, "resources": {}},
-            "serverInfo": {"name": "custom-estimated-thread-cost", "version": "0.3.0"},
+            "serverInfo": {"name": "custom-estimated-thread-cost", "version": "0.3.1"},
         }
     if method == "ping":
         return {}
