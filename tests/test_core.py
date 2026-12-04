@@ -108,13 +108,26 @@ class Protocol(unittest.TestCase):
                 "GPT high",
                 str(Path("~") / "project"),
                 "Review release",
-                "GPT",
                 "high",
-                "Full Access",
-                "Approval: never",
-                "Weekly 92% left",
-                "1,234 used",
+                "🔒 Full Access",
+                "🛂 never",
+                "📅 92%",
+                "🪙 1,234",
                 "⏳ Awaiting logging",
+            ],
+        )
+        self.assertEqual(
+            [segment["props"]["color"] for segment in footer["children"]],
+            [
+                "status-model",
+                "status-path",
+                "status-thread",
+                "status-model",
+                "status-mode",
+                "status-mode",
+                "status-limit",
+                "status-usage",
+                "status-state",
             ],
         )
         state["config"]["statusline_items"] = [
@@ -152,7 +165,10 @@ class Protocol(unittest.TestCase):
             provider,
         )
         self.assertLess(time.monotonic() - start, 0.1)
-        self.assertIn("Awaiting logging", json.loads(result["contents"][0]["text"]))
+        self.assertEqual(
+            json.loads(result["contents"][0]["text"])["children"],
+            ["⏳ Awaiting logging"],
+        )
         self.assertNotIn("def", provider.entries)
 
     def test_errors(self):

@@ -21,6 +21,26 @@ LABELS = {
     "setup": "⚙️ Setup required",
 }
 
+FIELD_COLORS = {
+    "model-with-reasoning": "status-model",
+    "current-dir": "status-path",
+    "thread-name": "status-thread",
+    "model": "status-model",
+    "reasoning": "status-model",
+    "permissions": "status-mode",
+    "approval-mode": "status-mode",
+    "weekly-limit": "status-limit",
+    "used-tokens": "status-usage",
+}
+
+
+def colored(text, color):
+    return {"type": "text", "props": {"color": color}, "children": [text]}
+
+
+def dollars(cost):
+    return "$" + f"{cost:.3f}".rstrip("0").rstrip(".")
+
 
 def weekly_limit(account):
     for snapshot in account.get("rate_limits", []):
@@ -29,7 +49,7 @@ def weekly_limit(account):
             secondary = snapshot.get("secondary_limit") or {}
             window = primary if primary.get("window_minutes") == 10080 else secondary
             if (used := window.get("used_percent")) is not None:
-                return f"Weekly {max(0, 100 - used):.0f}% left"
+                return f"📅 {max(0, 100 - used):.0f}%"
     return None
 
 
@@ -43,6 +63,7 @@ def selected_fields(state):
     if cwd and Path(cwd).is_relative_to(Path.home()):
         cwd = str(Path("~") / Path(cwd).relative_to(Path.home()))
     policy = thread.get("approval", {}).get("policy")
+    permissions = thread.get("permissions", {}).get("display_name")
     tokens = thread.get("usage", {}).get("total", {})
     used = tokens.get("total_input_tokens", 0) + tokens.get("output_tokens", 0)
     return {
@@ -51,10 +72,10 @@ def selected_fields(state):
         "thread-name": thread.get("name"),
         "model": name,
         "reasoning": reasoning,
-        "permissions": thread.get("permissions", {}).get("display_name"),
-        "approval-mode": f"Approval: {policy}" if policy else None,
+        "permissions": f"🔒 {permissions}" if permissions else None,
+        "approval-mode": f"🛂 {policy}" if policy else None,
         "weekly-limit": weekly_limit(state.get("account", {})),
-        "used-tokens": f"{used:,} used" if used else None,
+        "used-tokens": f"🪙 {used:,}" if used else None,
     }
 
 
@@ -68,25 +89,28 @@ class Provider:
 
     def render(self, state):
         selections = state.get("config", {}).get("statusline_items", [])
-        cost = self.render_cost(state)
-        fields = selected_fields(state)
-        fields["estimated-thread-cost"] = cost
+        fields = {
+            item: colored(value, FIELD_COLORS[item])
+            for item, value in selected_fields(state).items()
+            if value
+        }
+        fields["estimated-thread-cost"] = self.render_cost(state)
         selections = list(dict.fromkeys([*selections, "estimated-thread-cost"]))
-        segments = [fields[item] for item in selections if fields.get(item)]
-        if segments == [cost]:
-            return cost
+        if "model-with-reasoning" in selections:
+            fields.pop("model", None)
+        segments = [fields[item] for item in selections if item in fields]
+        if len(segments) == 1:
+            return segments[0]
         return {
             "type": "row",
             "props": {"gap": 2, "wrap": "wrap"},
-            "children": [
-                {"type": "text", "children": [segment]} for segment in segments
-            ],
+            "children": segments,
         }
 
     def render_cost(self, state):
         thread = state.get("thread", {}).get("id")
         if not thread:
-            return LABELS["awaiting"]
+            return colored(LABELS["awaiting"], "status-state")
         with self.lock:
             entry = self.entries.setdefault(
                 thread, {"state": "awaiting", "cost": None, "next": 0, "busy": False}
@@ -96,18 +120,27 @@ class Provider:
                 threading.Thread(
                     target=self.refresh, args=(thread,), daemon=True
                 ).start()
-            cost, status = entry["cost"], entry["state"]
-        amount = f"💰 ~${cost:.4f}" if cost is not None else ""
-        if status == "ready":
-            return amount
-        return (
-            (amount + " · " if amount else "")
-            + LABELS[status]
-            + (" (stale)" if amount else "")
-        )
+            cost, last_cost, status = (
+                entry["cost"],
+                entry.get("last_cost"),
+                entry["state"],
+            )
+        if cost is None:
+            return colored(LABELS[status], "status-state")
+        amounts = [
+            colored(f"💰 {dollars(cost)}", "cyan"),
+            " / ",
+            colored(dollars(last_cost) if last_cost is not None else "—", "yellow"),
+        ]
+        if status != "ready":
+            amounts.extend(
+                [" · ", colored(f"{LABELS[status]} (stale)", "status-state")]
+            )
+        return {"type": "text", "children": amounts}
 
     def refresh(self, thread):
         cost = None
+        last_cost = None
         status = "awaiting"
         try:
             config = self.config
@@ -128,10 +161,12 @@ class Provider:
             rollout = find_rollout(self.home, thread)
             if rollout:
                 status, completed, ack = inspect(rollout)
+                last_turn = completed[-1] if completed else None
                 with self.lock:
-                    self.entries[thread]["state"] = (
-                        "indexing" if status == "accepted" else status
-                    )
+                    entry = self.entries[thread]
+                    entry["state"] = "indexing" if status == "accepted" else status
+                    if entry.get("last_turn") != last_turn:
+                        entry.update(last_turn=last_turn, last_cost=None)
                 if not ack and status != "accepted":
                     return
                 observations = []
@@ -139,6 +174,17 @@ class Provider:
                     observations.extend(client.observations(session))
                 if observations:
                     cost, missing = total_cost(observations)
+                    if last_turn and (last_turn in ack or status == "accepted"):
+                        turn_observations = [
+                            row
+                            for row in observations
+                            if row.get("metadata", {}).get("codex.turn_id") == last_turn
+                        ]
+                        amount, pending = total_cost(turn_observations)
+                        if not pending and len(
+                            {row["id"] for row in turn_observations}
+                        ) >= expected_observations(rollout, [last_turn]):
+                            last_cost = amount
                     # Every acknowledged turn must be queryable before the total
                     # can be considered current, including zero-cost turns.
                     visible = {
@@ -169,6 +215,8 @@ class Provider:
                 entry = self.entries[thread]
                 if cost is not None:
                     entry["cost"] = cost
+                if last_cost is not None:
+                    entry["last_cost"] = last_cost
                 entry.update(
                     state=status,
                     busy=False,

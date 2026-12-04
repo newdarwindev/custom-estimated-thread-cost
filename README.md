@@ -13,7 +13,7 @@ An installable Codex MCP statusline provider that reads your logged thread from 
 
 Uses the existing Langfuse collector's Stop-hook sequence. It reads observations and local receipts; it never uploads, retries, or backfills tracing data. No Codex fork is required.
 
-The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. It skips unavailable values and wraps the footer in narrow terminals. The estimated thread cost slot shows the Langfuse cost and logging state. If that slot is absent, the provider appends its cost and logging state.
+The provider follows the saved `tui.status_line` order for model with reasoning, current directory, thread name, model, reasoning, permissions, approval mode, weekly limit, used tokens, and estimated thread cost. It skips unavailable values and wraps the footer in narrow terminals. When both model entries are selected, the model-with-reasoning entry supplies the model name. Fields use Codex status colors. The calendar shows the percentage of weekly allowance remaining, and the coin shows tokens used. The estimated thread cost slot shows the Langfuse costs and logging state. If that slot is absent, the provider appends them.
 
 ## Requirements
 
@@ -90,13 +90,13 @@ Run these commands from the cloned repository. You can also install a wheel down
 | `📤 Logging` | A collector attempt is less than 35 seconds old |
 | `🔎 Indexing` | Upload accepted but expected observations are not all visible |
 | `🧮 Pricing pending` | Generations exist but some costs are unavailable |
-| `💰 ~$0.0000` | A recorded zero cost; missing prices never count as confirmed zero |
+| `💰 $0 / $0` | The thread total and the last completed turn's cost both round to zero |
 | `⚠️ Logging uncertain` | Interrupted, expired, or uncertain collector attempt |
 | `⏭️ Logging skipped` | Collector explicitly skipped work |
 | `🌐 Unavailable` | Read request failed; any prior amount is stale |
 | `⚙️ Setup required` | Missing/invalid configuration, credentials, or local receipt data |
 
-Amounts are Langfuse estimates in USD, rounded to four decimal places. They are not billing statements. Each generation is counted once by observation ID; parent aggregates are excluded. Exact session filters locate thread traces, including attached child spans. Local explicit `parent_thread_id` relationships include independently logged descendants. No titles or recent-time heuristics associate threads.
+The cost display shows the thread total in cyan, then the last completed turn's cost in yellow. It rounds USD amounts to three decimal places and trims trailing zeros. A dash means the latest turn's cost is pending or unavailable. Each generation is counted once by observation ID; parent aggregates are excluded. Exact session filters locate thread traces, including attached child spans. Local explicit `parent_thread_id` relationships include independently logged descendants in the total. The last turn includes generations tagged with that exact turn ID.
 
 The client uses structured v2 filters and validates returned session/trace identities. This avoids the [documented shorthand session filter issue](https://github.com/langfuse/langfuse/issues/15636). Cursor pagination continues through empty pages until the cursor is absent. Requests exclude prompt/output payloads.
 

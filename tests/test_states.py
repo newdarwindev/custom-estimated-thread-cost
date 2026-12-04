@@ -83,4 +83,6 @@ class States(unittest.TestCase):
         p = Provider(config={})
         p.entries["abc"] = {"cost": None, "busy": True, "state": "awaiting", "next": 0}
         p.refresh("abc")
-        self.assertEqual(p.render({"thread": {"id": "abc"}}), "⚙️ Setup required")
+        self.assertEqual(
+            p.render({"thread": {"id": "abc"}})["children"], ["⚙️ Setup required"]
+        )

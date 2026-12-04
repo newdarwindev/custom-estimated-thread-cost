@@ -76,8 +76,8 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(replies[0]["error"]["code"], -32700)
         self.assertEqual(replies[1]["id"], 1)
         self.assertEqual(
-            json.loads(replies[2]["result"]["contents"][0]["text"]),
-            "⏳ Awaiting logging",
+            json.loads(replies[2]["result"]["contents"][0]["text"])["children"],
+            ["⏳ Awaiting logging"],
         )
         self.assertEqual(run.stderr, "")
 
@@ -120,11 +120,13 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(descendant_threads(home, "abc"), {"abc", "def", "aaa"})
 
             class Fake:
+                latest_visible = False
+
                 def __init__(self, config):
                     pass
 
                 def observations(self, session):
-                    return [
+                    rows = [
                         {
                             "id": session,
                             "type": "GENERATION",
@@ -132,6 +134,15 @@ class EndToEnd(unittest.TestCase):
                             "metadata": {"codex.turn_id": "turn"},
                         }
                     ]
+                    if self.latest_visible and session == "abc":
+                        latest = {
+                            "id": "latest",
+                            "type": "GENERATION",
+                            "totalCost": 0.04512,
+                            "metadata": {"codex.turn_id": "next"},
+                        }
+                        rows.extend([latest, latest])
+                    return rows
 
             p = Provider(config={}, home=home, client_factory=Fake)
             p.entries["abc"] = {
@@ -142,7 +153,45 @@ class EndToEnd(unittest.TestCase):
             }
             p.refresh("abc")
             self.assertEqual(p.entries["abc"]["state"], "ready")
-            self.assertEqual(p.render({"thread": {"id": "abc"}}), "💰 ~$0.3000")
+            snapshot = {"thread": {"id": "abc"}}
+            self.assertEqual(
+                p.render(snapshot)["children"],
+                [
+                    {
+                        "type": "text",
+                        "props": {"color": "cyan"},
+                        "children": ["💰 $0.3"],
+                    },
+                    " / ",
+                    {
+                        "type": "text",
+                        "props": {"color": "yellow"},
+                        "children": ["$0.3"],
+                    },
+                ],
+            )
+
+            with root.open("a") as stream:
+                stream.write(
+                    json.dumps(
+                        {
+                            "type": "event_msg",
+                            "payload": {"type": "task_complete", "turn_id": "next"},
+                        }
+                    )
+                    + "\n"
+                )
+            Path(str(root) + ".langfuse").write_text("turn\nnext\n")
+            p.refresh("abc")
+            self.assertEqual(p.entries["abc"]["state"], "indexing")
+            self.assertEqual(p.render(snapshot)["children"][2]["children"], ["—"])
+            Fake.latest_visible = True
+            p.refresh("abc")
+            self.assertEqual(p.entries["abc"]["state"], "ready")
+            self.assertEqual(
+                p.render(snapshot)["children"][0]["children"], ["💰 $0.345"]
+            )
+            self.assertEqual(p.render(snapshot)["children"][2]["children"], ["$0.045"])
 
             class Failed(Fake):
                 def observations(self, session):
@@ -150,7 +199,7 @@ class EndToEnd(unittest.TestCase):
 
             p.client_factory = Failed
             p.refresh("abc")
-            self.assertIn("stale", p.render({"thread": {"id": "abc"}}))
+            self.assertIn("stale", p.render(snapshot)["children"][-1]["children"][0])
             self.assertEqual(p.entries["abc"]["state"], "unavailable")
 
 
