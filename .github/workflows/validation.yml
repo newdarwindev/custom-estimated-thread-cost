@@ -1,0 +1,24 @@
+name: Strix validation
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  statusline-test:
+    name: statusline-test
+    runs-on:
+      - runspindle-strix-direct-${{ github.run_id }}-${{ github.run_attempt }}-statusline-test
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run status-line tests
+        env:
+          PYTHONPATH: src
+        run: |
+          python3 --version
+          python3 -m unittest discover -s tests -v

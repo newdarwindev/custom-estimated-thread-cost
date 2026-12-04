@@ -3,6 +3,7 @@
 ![CI](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/ci.yml/badge.svg)
 ![Release](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/release.yml/badge.svg)
 ![Tmux recording](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml/badge.svg)
+![Strix validation](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/validation.yml/badge.svg)
 
 An installable Codex MCP statusline provider that reads your logged thread from Langfuse and displays its estimated USD cost, including subagent work. While collection or pricing is pending, it displays an emoji status.
 
