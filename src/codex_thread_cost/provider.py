@@ -1,11 +1,14 @@
 """Nonblocking, thread-isolated statusline state."""
 
+import errno
 import json
 import os
+import socket
+import ssl
 import threading
 import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from .branch_changes import BranchChanges
 from .langfuse import Client, observations_for_turn, total_cost
@@ -42,6 +45,29 @@ def colored(text, color):
 
 def dollars(cost):
     return "$" + f"{cost:.3f}".rstrip("0").rstrip(".")
+
+
+def error_reason(error):
+    """Give a short connection failure without exposing URLs or credentials."""
+    if isinstance(error, HTTPError):
+        return f"HTTP {error.code}"
+    if isinstance(error, URLError):
+        return error_reason(error.reason)
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    if isinstance(error, ssl.SSLError):
+        return "TLS"
+    if isinstance(error, socket.gaierror):
+        return "DNS"
+    if isinstance(error, ConnectionRefusedError):
+        return "refused"
+    if isinstance(error, OSError):
+        return (
+            "unreachable"
+            if error.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH)
+            else "network"
+        )
+    return type(error).__name__
 
 
 def weekly_limit(account):
@@ -146,14 +172,16 @@ class Provider:
                 threading.Thread(
                     target=self.refresh, args=(thread,), daemon=True
                 ).start()
-            cost, last_cost, status, updated_at = (
+            cost, last_cost, status, updated_at, reason = (
                 entry["cost"],
                 entry.get("last_cost"),
                 entry["state"],
                 entry.get("updated_at"),
+                entry.get("error"),
             )
         if cost is None:
-            return colored(LABELS[status], "status-state")
+            label = LABELS[status] + (f" ({reason})" if reason else "")
+            return colored(label, "status-state")
         amounts = [
             colored(f"💰 {dollars(cost)}", "cyan"),
             " / ",
@@ -165,13 +193,17 @@ class Provider:
                 if updated_at
                 else ""
             )
-            amounts.extend([" · ", colored(f"{LABELS[status]} 🕰️{age}", "status-state")])
+            label = f"{LABELS[status]} 🕰️{age}"
+            if reason:
+                label += f" ({reason})"
+            amounts.extend([" · ", colored(label, "status-state")])
         return {"type": "text", "children": amounts}
 
     def refresh(self, thread):
         cost = None
         last_cost = None
         status = "awaiting"
+        reason = None
         try:
             config = self.config
             if config is None:
@@ -236,8 +268,10 @@ class Provider:
             status = "setup"
         except HTTPError as error:
             status = "setup" if error.code in (401, 403) else "unavailable"
-        except Exception:
+            reason = error_reason(error)
+        except Exception as error:
             status = "unavailable"
+            reason = error_reason(error)
         finally:
             with self.lock:
                 entry = self.entries[thread]
@@ -248,6 +282,7 @@ class Provider:
                     entry["last_cost"] = last_cost
                 entry.update(
                     state=status,
+                    error=reason,
                     busy=False,
                     next=time.monotonic()
                     + (60 if status in ("ready", "unavailable", "setup") else 5),

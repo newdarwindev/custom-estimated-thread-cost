@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from codex_thread_cost.langfuse import Client, connect_ipv4_first
 from codex_thread_cost.provider import Provider
@@ -228,7 +228,16 @@ class EndToEnd(unittest.TestCase):
             p.client_factory = Failed
             p.refresh("abc")
             self.assertIn("🕰️", p.render(snapshot)["children"][-1]["children"][0])
+            self.assertIn("HTTP 503", p.render(snapshot)["children"][-1]["children"][0])
             self.assertEqual(p.entries["abc"]["state"], "unavailable")
+
+            class TimedOut(Fake):
+                def observations(self, session):
+                    raise URLError(TimeoutError("connection timed out"))
+
+            p.client_factory = TimedOut
+            p.refresh("abc")
+            self.assertIn("timeout", p.render(snapshot)["children"][-1]["children"][0])
 
 
 if __name__ == "__main__":
