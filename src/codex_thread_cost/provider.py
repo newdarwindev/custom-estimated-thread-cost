@@ -146,10 +146,11 @@ class Provider:
                 threading.Thread(
                     target=self.refresh, args=(thread,), daemon=True
                 ).start()
-            cost, last_cost, status = (
+            cost, last_cost, status, updated_at = (
                 entry["cost"],
                 entry.get("last_cost"),
                 entry["state"],
+                entry.get("updated_at"),
             )
         if cost is None:
             return colored(LABELS[status], "status-state")
@@ -159,7 +160,8 @@ class Provider:
             colored(dollars(last_cost) if last_cost is not None else "—", "yellow"),
         ]
         if status != "ready":
-            amounts.extend([" · ", colored(f"{LABELS[status]} 🕰️", "status-state")])
+            age = f" {int((time.monotonic() - updated_at) / 60)}m old" if updated_at else ""
+            amounts.extend([" · ", colored(f"{LABELS[status]} 🕰️{age}", "status-state")])
         return {"type": "text", "children": amounts}
 
     def refresh(self, thread):
@@ -237,6 +239,7 @@ class Provider:
                 entry = self.entries[thread]
                 if cost is not None:
                     entry["cost"] = cost
+                    entry["updated_at"] = time.monotonic()
                 if last_cost is not None:
                     entry["last_cost"] = last_cost
                 entry.update(

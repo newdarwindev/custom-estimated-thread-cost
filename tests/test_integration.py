@@ -1,19 +1,36 @@
 import io
 import json
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from codex_thread_cost.langfuse import Client
+from codex_thread_cost.langfuse import Client, connect_ipv4_first
 from codex_thread_cost.provider import Provider
 from codex_thread_cost.receipts import descendant_threads
 
 
 class Pagination(unittest.TestCase):
+    def test_ipv4_is_tried_before_ipv6_and_falls_back(self):
+        addresses = [
+            (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("::1", 8443, 0, 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 8443)),
+        ]
+        first = Mock()
+        first.connect.side_effect = OSError("IPv4 unavailable")
+        second = Mock()
+        with patch("codex_thread_cost.langfuse.socket.getaddrinfo", return_value=addresses), patch(
+            "codex_thread_cost.langfuse.socket.socket", side_effect=[first, second]
+        ) as make_socket:
+            self.assertIs(connect_ipv4_first(("example.com", 8443), timeout=2), second)
+        self.assertEqual(make_socket.call_args_list[0].args[0], socket.AF_INET)
+        self.assertEqual(make_socket.call_args_list[1].args[0], socket.AF_INET6)
+        first.close.assert_called_once()
+
     def test_empty_page_with_cursor_and_field_selection(self):
         client = Client(
             {"base_url": "https://example.com", "public_key": "pk", "secret_key": "sk"}

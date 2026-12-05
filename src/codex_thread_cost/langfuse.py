@@ -3,11 +3,48 @@
 import base64
 import json
 import math
+import http.client
+import socket
 import ssl
 import time
 from collections import defaultdict
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener
+
+
+def connect_ipv4_first(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """Try reachable IPv4 addresses first while retaining IPv6 fallback."""
+    host, port = address
+    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses.sort(key=lambda item: item[0] != socket.AF_INET)
+    last_error = None
+    for family, socktype, protocol, _, sockaddr in addresses:
+        connection = socket.socket(family, socktype, protocol)
+        try:
+            connection.settimeout(timeout)
+            if source_address:
+                connection.bind(source_address)
+            connection.connect(sockaddr)
+            return connection
+        except OSError as error:
+            last_error = error
+            connection.close()
+    raise last_error or OSError("No addresses available")
+
+
+class IPv4FirstHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_ipv4_first
+
+
+class IPv4FirstHTTPSHandler(HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(IPv4FirstHTTPSConnection, request, context=self._context)
+
+
+def urlopen(request, *, context, timeout):
+    return build_opener(IPv4FirstHTTPSHandler(context=context)).open(request, timeout=timeout)
 
 
 class Client:
@@ -16,17 +53,18 @@ class Client:
         if not self.url.startswith("https://"):
             raise ValueError("HTTPS required")
         self.context = ssl.create_default_context(cafile=config.get("ca_file"))
+        self.deadline = time.monotonic() + 45
         token = base64.b64encode(
             f"{config['public_key']}:{config['secret_key']}".encode()
         ).decode()
         self.headers = {"Authorization": "Basic " + token}
 
     def pages(self, endpoint="v2/observations", **query):
-        deadline = time.monotonic() + 45
         cursor = None
         seen = set()
         while True:
-            if time.monotonic() > deadline:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
                 raise TimeoutError("Query deadline exceeded")
             params = dict(
                 query,
@@ -39,7 +77,7 @@ class Client:
                 self.url + "/api/public/" + endpoint + "?" + urlencode(params),
                 headers=self.headers,
             )
-            with urlopen(request, context=self.context, timeout=20) as response:
+            with urlopen(request, context=self.context, timeout=min(20, remaining)) as response:
                 body = json.load(response)
             yield from body["data"]
             cursor = body.get("meta", {}).get("cursor")
