@@ -1,9 +1,9 @@
 """Read-only Langfuse client; never exports observations."""
 
 import base64
+import http.client
 import json
 import math
-import http.client
 import socket
 import ssl
 import time
@@ -12,7 +12,9 @@ from urllib.parse import urlencode
 from urllib.request import HTTPSHandler, Request, build_opener
 
 
-def connect_ipv4_first(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+def connect_ipv4_first(
+    address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None
+):
     """Try reachable IPv4 addresses first while retaining IPv6 fallback."""
     host, port = address
     addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -44,7 +46,9 @@ class IPv4FirstHTTPSHandler(HTTPSHandler):
 
 
 def urlopen(request, *, context, timeout):
-    return build_opener(IPv4FirstHTTPSHandler(context=context)).open(request, timeout=timeout)
+    return build_opener(IPv4FirstHTTPSHandler(context=context)).open(
+        request, timeout=timeout
+    )
 
 
 class Client:
@@ -77,7 +81,9 @@ class Client:
                 self.url + "/api/public/" + endpoint + "?" + urlencode(params),
                 headers=self.headers,
             )
-            with urlopen(request, context=self.context, timeout=min(20, remaining)) as response:
+            with urlopen(
+                request, context=self.context, timeout=min(20, remaining)
+            ) as response:
                 body = json.load(response)
             yield from body["data"]
             cursor = body.get("meta", {}).get("cursor")

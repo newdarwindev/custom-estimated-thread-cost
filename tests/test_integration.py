@@ -23,9 +23,14 @@ class Pagination(unittest.TestCase):
         first = Mock()
         first.connect.side_effect = OSError("IPv4 unavailable")
         second = Mock()
-        with patch("codex_thread_cost.langfuse.socket.getaddrinfo", return_value=addresses), patch(
-            "codex_thread_cost.langfuse.socket.socket", side_effect=[first, second]
-        ) as make_socket:
+        with (
+            patch(
+                "codex_thread_cost.langfuse.socket.getaddrinfo", return_value=addresses
+            ),
+            patch(
+                "codex_thread_cost.langfuse.socket.socket", side_effect=[first, second]
+            ) as make_socket,
+        ):
             self.assertIs(connect_ipv4_first(("example.com", 8443), timeout=2), second)
         self.assertEqual(make_socket.call_args_list[0].args[0], socket.AF_INET)
         self.assertEqual(make_socket.call_args_list[1].args[0], socket.AF_INET6)

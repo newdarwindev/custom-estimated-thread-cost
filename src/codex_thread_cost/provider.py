@@ -160,7 +160,11 @@ class Provider:
             colored(dollars(last_cost) if last_cost is not None else "—", "yellow"),
         ]
         if status != "ready":
-            age = f" {int((time.monotonic() - updated_at) / 60)}m old" if updated_at else ""
+            age = (
+                f" {int((time.monotonic() - updated_at) / 60)}m old"
+                if updated_at
+                else ""
+            )
             amounts.extend([" · ", colored(f"{LABELS[status]} 🕰️{age}", "status-state")])
         return {"type": "text", "children": amounts}
 
