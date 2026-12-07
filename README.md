@@ -26,7 +26,9 @@ Add `branch-changes` to `tui.status_line` to show committed additions and deleti
 
 GitHub Actions runs the real Codex TUI in tmux with canned OpenAI Responses and Langfuse observations served on loopback. The test verifies the cyan thread total and yellow last-turn cost after each of two consecutive turns. The release workflow publishes the recording after the test passes.
 
-![Two consecutive Codex turns in tmux with mocked APIs](https://newdarwindev.github.io/custom-estimated-thread-cost/downloads/statusline-tmux.gif)
+![Two consecutive Codex turns in tmux with mocked APIs](docs/media/statusline-tmux-47528815740.gif)
+
+[Source Actions recording (December 5)](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/runs/47528815740/artifacts/15936845783)
 
 [Download the asciicast](https://newdarwindev.github.io/custom-estimated-thread-cost/downloads/statusline-tmux.cast) · [View recording workflow runs](https://github.com/newdarwindev/custom-estimated-thread-cost/actions/workflows/tmux-recording.yml)
 
