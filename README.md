@@ -107,6 +107,7 @@ Run these commands from the cloned repository. You can also install a wheel down
 | `📤 Logging` | A collector attempt is less than 35 seconds old |
 | `🔎 Indexing` | Upload accepted but expected observations are not all visible |
 | `🧮 Pricing pending` | Generations exist but some costs are unavailable |
+| `💰 ≈$1.23 / $0.3` | The thread includes a catalog estimate. Langfuse supplied the latest turn's cost. |
 | `💰 $0 / $0` | The thread total and the last completed turn's cost both round to zero |
 | `⚠️ Logging uncertain` | Interrupted, expired, or uncertain collector attempt |
 | `⏭️ Logging skipped` | Collector explicitly skipped work |
@@ -115,6 +116,10 @@ Run these commands from the cloned repository. You can also install a wheel down
 | `⚙️ Setup required` | Missing/invalid configuration, credentials, or local receipt data |
 
 The cost display shows the thread total in cyan, then the last completed turn's cost in yellow. It rounds USD amounts to three decimal places and trims trailing zeros. A dash means the latest turn's cost is pending or unavailable. Each generation is counted once by observation ID; parent aggregates are excluded. Exact session filters locate thread traces, including attached child spans. Local explicit `parent_thread_id` relationships include independently logged descendants in the total. Last-turn accounting uses explicit turn IDs on generations and includes untagged generations when their trace belongs to exactly one turn.
+
+[Langfuse prices generations at ingestion](https://langfuse.com/docs/observability/features/token-and-cost-tracking). Adding a missing model later leaves older generations unpriced. The footer always prefers a recorded total, including zero. For missing totals it can read the project's Models API and estimate from the current rates. Each amount containing an estimate gets its own `≈` mark. These are reference costs, not an invoice.
+
+The fallback accepts a single exact, undated project token definition per model. It checks the additive usage total, applies service tier and combined input thresholds per generation, and prices each usage bucket once. Ambiguous rules, unknown conditions, incomplete usage or an inaccessible catalog leave pricing pending. If no generation has a usable cost, the footer hides the amount. The provider never writes prices or replays traces.
 
 The client uses structured v2 filters and validates returned session/trace identities. This avoids the [documented shorthand session filter issue](https://github.com/langfuse/langfuse/issues/15636). Cursor pagination continues through empty pages until the cursor is absent. Requests exclude prompt/output payloads.
 

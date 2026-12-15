@@ -3,13 +3,14 @@
 import base64
 import http.client
 import json
-import math
 import socket
 import ssl
 import time
 from collections import defaultdict
 from urllib.parse import urlencode
 from urllib.request import HTTPSHandler, Request, build_opener
+
+from .pricing import summarize
 
 
 def connect_ipv4_first(
@@ -63,13 +64,33 @@ class Client:
         ).decode()
         self.headers = {"Authorization": "Basic " + token}
 
+    def get(self, endpoint, **params):
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Query deadline exceeded")
+        request = Request(
+            self.url + "/api/public/" + endpoint + "?" + urlencode(params),
+            headers=self.headers,
+        )
+        with urlopen(
+            request, context=self.context, timeout=min(20, remaining)
+        ) as response:
+            return json.load(response)
+
+    def models(self):
+        # Models use numbered pages, unlike the observation cursor.
+        page = 1
+        while True:
+            body = self.get("models", page=page, limit=100)
+            yield from body["data"]
+            if page >= body["meta"]["totalPages"]:
+                return
+            page += 1
+
     def pages(self, endpoint="v2/observations", **query):
         cursor = None
         seen = set()
         while True:
-            remaining = self.deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("Query deadline exceeded")
             params = dict(
                 query,
                 limit=100,
@@ -77,14 +98,7 @@ class Client:
             )
             if cursor:
                 params["cursor"] = cursor
-            request = Request(
-                self.url + "/api/public/" + endpoint + "?" + urlencode(params),
-                headers=self.headers,
-            )
-            with urlopen(
-                request, context=self.context, timeout=min(20, remaining)
-            ) as response:
-                body = json.load(response)
+            body = self.get(endpoint, **params)
             yield from body["data"]
             cursor = body.get("meta", {}).get("cursor")
             if not cursor:
@@ -129,27 +143,6 @@ def observations_for_turn(observations, turn_id):
 
 
 def total_cost(observations):
-    seen = set()
-    total = 0.0
-    missing = False
-    generations = 0
-    for item in observations:
-        if item.get("type") != "GENERATION" or item["id"] in seen:
-            continue
-        seen.add(item["id"])
-        generations += 1
-        cost = item.get("calculatedTotalCost")
-        if cost is None:
-            cost = item.get("totalCost")
-        if cost is None:
-            cost = item.get("costDetails", {}).get("total")
-        if (
-            not isinstance(cost, (int, float))
-            or isinstance(cost, bool)
-            or not math.isfinite(cost)
-            or cost < 0
-        ):
-            missing = True
-        else:
-            total += cost
-    return total, missing or generations == 0
+    """Return recorded costs only for callers without a project catalog."""
+    summary = summarize(observations)
+    return summary.amount or 0.0, summary.pending

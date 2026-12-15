@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from .branch_changes import BranchChanges
-from .langfuse import Client, observations_for_turn, total_cost
+from .langfuse import Client, observations_for_turn
+from .pricing import project_catalog, summarize
 from .receipts import descendant_threads, expected_observations, find_rollout, inspect
 from .thread_status import saved_permissions, saved_thread_status, token_count
 
@@ -43,8 +44,8 @@ def colored(text, color):
     return {"type": "text", "props": {"color": color}, "children": [text]}
 
 
-def dollars(cost):
-    return "$" + f"{cost:.3f}".rstrip("0").rstrip(".")
+def dollars(cost, estimated=False):
+    return ("≈$" if estimated else "$") + f"{cost:.3f}".rstrip("0").rstrip(".")
 
 
 def error_reason(error):
@@ -172,20 +173,23 @@ class Provider:
                 threading.Thread(
                     target=self.refresh, args=(thread,), daemon=True
                 ).start()
-            cost, last_cost, status, updated_at, reason = (
-                entry["cost"],
-                entry.get("last_cost"),
-                entry["state"],
-                entry.get("updated_at"),
-                entry.get("error"),
-            )
+            cost = entry["cost"]
+            last_cost = entry.get("last_cost")
+            estimated = entry.get("estimated", False)
+            last_estimated = entry.get("last_estimated", False)
+            status = entry["state"]
+            updated_at = entry.get("updated_at")
+            reason = entry.get("error")
         if cost is None:
             label = LABELS[status] + (f" ({reason})" if reason else "")
             return colored(label, "status-state")
         amounts = [
-            colored(f"💰 {dollars(cost)}", "cyan"),
+            colored(f"💰 {dollars(cost, estimated)}", "cyan"),
             " / ",
-            colored(dollars(last_cost) if last_cost is not None else "—", "yellow"),
+            colored(
+                dollars(last_cost, last_estimated) if last_cost is not None else "—",
+                "yellow",
+            ),
         ]
         if status != "ready":
             age = (
@@ -235,16 +239,17 @@ class Provider:
                 for session in sorted(descendant_threads(self.home, thread)):
                     observations.extend(client.observations(session))
                 if observations:
-                    cost, missing = total_cost(observations)
+                    catalog = project_catalog(observations, client)
+                    cost = summarize(observations, catalog)
                     if last_turn and (last_turn in ack or status == "accepted"):
                         turn_observations = observations_for_turn(
                             observations, last_turn
                         )
-                        amount, pending = total_cost(turn_observations)
-                        if not pending and len(
+                        turn_cost = summarize(turn_observations, catalog)
+                        if not turn_cost.pending and len(
                             {row["id"] for row in turn_observations}
                         ) >= expected_observations(rollout, [last_turn]):
-                            last_cost = amount
+                            last_cost = turn_cost
                     # Every acknowledged turn must be queryable before the total
                     # can be considered current, including zero-cost turns.
                     visible = {
@@ -259,7 +264,7 @@ class Provider:
                                 < expected_observations(rollout, completed)
                             )
                             else "pricing"
-                            if missing
+                            if cost.pending
                             else "ready"
                         )
                 elif status == "accepted":
@@ -275,11 +280,13 @@ class Provider:
         finally:
             with self.lock:
                 entry = self.entries[thread]
-                if cost is not None:
-                    entry["cost"] = cost
+                if cost is not None and cost.amount is not None:
+                    entry["cost"] = cost.amount
+                    entry["estimated"] = cost.estimated
                     entry["updated_at"] = time.monotonic()
                 if last_cost is not None:
-                    entry["last_cost"] = last_cost
+                    entry["last_cost"] = last_cost.amount
+                    entry["last_estimated"] = last_cost.estimated
                 entry.update(
                     state=status,
                     error=reason,

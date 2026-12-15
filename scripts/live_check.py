@@ -4,7 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from codex_thread_cost.langfuse import Client, total_cost
+from codex_thread_cost.langfuse import Client
+from codex_thread_cost.pricing import project_catalog, summarize
 from codex_thread_cost.provider import Provider
 
 parser = argparse.ArgumentParser()
@@ -17,7 +18,7 @@ if config.get("credentials_file"):
 client = Client(config)
 rows = list(client.observations(args.thread))
 assert rows, "No logged observations found"
-cost, pending = total_cost(rows)
+cost = summarize(rows, project_catalog(rows, client))
 provider = Provider(config=config)
 provider.entries[args.thread] = {
     "cost": None,
@@ -31,8 +32,9 @@ print(
     json.dumps(
         {
             "observations": len({r["id"] for r in rows}),
-            "cost_usd": cost,
-            "pricing_pending": pending,
+            "cost_usd": cost.amount,
+            "catalog_estimate": cost.estimated,
+            "pricing_pending": cost.pending,
             "footer_state": entry["state"],
             "footer": provider.render({"thread": {"id": args.thread}}),
         },
@@ -42,4 +44,6 @@ print(
 assert entry["state"] == "ready", (
     "Thread is not fully indexed, priced, and acknowledged"
 )
-assert abs(entry["cost"] - cost) < 0.0000001, "Provider total differs"
+assert cost.amount is not None and abs(entry["cost"] - cost.amount) < 0.0000001, (
+    "Provider total differs"
+)

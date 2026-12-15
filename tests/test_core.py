@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -133,6 +134,19 @@ class Receipts(unittest.TestCase):
 
 
 class Protocol(unittest.TestCase):
+    def test_plugin_manifests_and_server_report_package_version(self):
+        root = Path(__file__).resolve().parents[1]
+        version = tomllib.loads((root / "pyproject.toml").read_text())["project"][
+            "version"
+        ]
+        for manifest in ("plugin.json", ".codex-plugin/plugin.json"):
+            self.assertEqual(
+                json.loads((root / manifest).read_text())["version"], version
+            )
+        self.assertEqual(
+            respond("initialize", {}, Provider())["serverInfo"]["version"], version
+        )
+
     def test_sparse_snapshot_uses_saved_thread_fields_in_theme_colors(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
