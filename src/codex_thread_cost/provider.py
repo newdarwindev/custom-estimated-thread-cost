@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import ssl
+import stat
 import threading
 import time
 from pathlib import Path
@@ -42,6 +43,32 @@ FIELD_COLORS = {
 
 def colored(text, color):
     return {"type": "text", "props": {"color": color}, "children": [text]}
+
+
+def animal_emoji():
+    """Read only the user's local mascot. Ignore broken or non-regular profiles."""
+    try:
+        path = Path.home() / "SOUL.animal.json"
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65_536:
+            return None
+        with path.open("rb") as stream:
+            raw = stream.read(65_537)
+        if len(raw) > 65_536:
+            return None
+        emoji = json.loads(raw.decode("utf-8"))["animal"]["emoji"]
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+    # Accept one pictograph with optional variation selector (e.g. bear or dove).
+    # No arbitrary strings, terminal control characters, or escape sequences.
+    if not isinstance(emoji, str):
+        return None
+    base = emoji.removesuffix("\ufe0f")
+    if len(base) == 1 and (
+        0x1F300 <= ord(base) <= 0x1FAFF or 0x2600 <= ord(base) <= 0x27BF
+    ):
+        return emoji
+    return None
 
 
 def dollars(cost, estimated=False):
@@ -152,6 +179,8 @@ class Provider:
         if "model-with-reasoning" in selections:
             fields.pop("model", None)
         segments = [fields[item] for item in selections if item in fields]
+        if mascot := animal_emoji():
+            segments.insert(0, colored(mascot, "status-model"))
         if len(segments) == 1:
             return segments[0]
         return {

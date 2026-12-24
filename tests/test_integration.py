@@ -9,9 +9,15 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
+from profile_home import use_empty_home
+
 from codex_thread_cost.langfuse import Client, connect_ipv4_first
 from codex_thread_cost.provider import Provider
 from codex_thread_cost.receipts import descendant_threads
+
+
+def setUpModule():
+    use_empty_home()
 
 
 class Pagination(unittest.TestCase):

@@ -5,9 +5,15 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+from profile_home import use_empty_home
+
 from codex_thread_cost.langfuse import Client
 from codex_thread_cost.pricing import Cost, project_catalog, summarize
 from codex_thread_cost.provider import Provider
+
+
+def setUpModule():
+    use_empty_home()
 
 
 def generation(**changes):

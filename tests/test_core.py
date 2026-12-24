@@ -8,11 +8,17 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from profile_home import use_empty_home
+
 from codex_thread_cost.branch_changes import branch_changes
 from codex_thread_cost.langfuse import total_cost
 from codex_thread_cost.provider import Provider
 from codex_thread_cost.receipts import find_rollout, inspect
 from codex_thread_cost.server import URI, respond
+
+
+def setUpModule():
+    use_empty_home()
 
 
 class BranchChanges(unittest.TestCase):
